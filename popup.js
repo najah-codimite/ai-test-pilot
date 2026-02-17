@@ -36,16 +36,52 @@ document.addEventListener('DOMContentLoaded', () => {
   const progressText = document.getElementById('progressText');
   const executionLog = document.getElementById('executionLog');
   const resultsContainer = document.getElementById('resultsContainer');
+  const providerSelect = document.getElementById('providerSelect');
   const apiKeyInput = document.getElementById('apiKeyInput');
+  const apiKeyGroup = document.getElementById('apiKeyGroup');
+  const ollamaUrlInput = document.getElementById('ollamaUrlInput');
+  const ollamaUrlGroup = document.getElementById('ollamaUrlGroup');
   const modelSelect = document.getElementById('modelSelect');
   const speedSelect = document.getElementById('speedSelect');
   const screenshotToggle = document.getElementById('screenshotToggle');
   const selfHealToggle = document.getElementById('selfHealToggle');
   const saveSettingsBtn = document.getElementById('saveSettingsBtn');
 
+  // ===== Provider/Model UI Definitions =====
+  const GEMINI_MODELS = [
+    { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Recommended)' },
+    { value: 'gemini-2.0-flash-lite', label: 'Gemini 2.0 Flash Lite (Faster)' },
+    { value: 'gemini-2.5-pro-preview-05-06', label: 'Gemini 2.5 Pro (Most Capable)' }
+  ];
+  const OLLAMA_MODELS = [
+    { value: 'gemma3:4b', label: 'Gemma 3 4B (Recommended for 8GB RAM)' },
+    { value: 'gemma3:1b', label: 'Gemma 3 1B (Fastest, lightest)' },
+    { value: 'gemma3:12b', label: 'Gemma 3 12B (Needs 16GB+ RAM)' }
+  ];
+
+  function updateProviderUI(provider) {
+    const isOllama = provider === 'ollama';
+    apiKeyGroup.style.display = isOllama ? 'none' : '';
+    ollamaUrlGroup.style.display = isOllama ? '' : 'none';
+
+    const models = isOllama ? OLLAMA_MODELS : GEMINI_MODELS;
+    modelSelect.innerHTML = models.map(m =>
+      `<option value="${m.value}">${m.label}</option>`
+    ).join('');
+  }
+
+  providerSelect.addEventListener('change', () => {
+    updateProviderUI(providerSelect.value);
+  });
+
   // ===== Load Settings =====
-  chrome.storage.local.get(['apiKey', 'model', 'speed', 'screenshotOnFail', 'selfHeal'], (data) => {
+  chrome.storage.local.get(['apiKey', 'model', 'speed', 'screenshotOnFail', 'selfHeal', 'provider', 'ollamaUrl'], (data) => {
+    const provider = data.provider || 'gemini';
+    providerSelect.value = provider;
+    updateProviderUI(provider);
+
     if (data.apiKey) apiKeyInput.value = data.apiKey;
+    if (data.ollamaUrl) ollamaUrlInput.value = data.ollamaUrl;
     if (data.model) modelSelect.value = data.model;
     if (data.speed) speedSelect.value = data.speed;
     if (data.screenshotOnFail !== undefined) screenshotToggle.checked = data.screenshotOnFail;
@@ -143,9 +179,10 @@ document.addEventListener('DOMContentLoaded', () => {
   runAllBtn.addEventListener('click', async () => {
     if (testCases.length === 0) return;
 
-    // Check API key
+    // Check provider settings
     const settings = await getSettings();
-    if (!settings.apiKey) {
+    const provider = settings.provider || 'gemini';
+    if (provider === 'gemini' && !settings.apiKey) {
       addLog('error', 'Please set your Gemini API key in Settings');
       tabs.forEach(t => t.classList.remove('active'));
       tabContents.forEach(tc => tc.classList.remove('active'));
@@ -308,7 +345,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // ===== Settings =====
   saveSettingsBtn.addEventListener('click', () => {
     const settings = {
+      provider: providerSelect.value,
       apiKey: apiKeyInput.value.trim(),
+      ollamaUrl: ollamaUrlInput.value.trim() || 'http://localhost:11434',
       model: modelSelect.value,
       speed: speedSelect.value,
       screenshotOnFail: screenshotToggle.checked,
@@ -322,7 +361,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function getSettings() {
     return new Promise((resolve) => {
-      chrome.storage.local.get(['apiKey', 'model', 'speed', 'screenshotOnFail', 'selfHeal'], resolve);
+      chrome.storage.local.get(['apiKey', 'model', 'speed', 'screenshotOnFail', 'selfHeal', 'provider', 'ollamaUrl'], resolve);
     });
   }
 

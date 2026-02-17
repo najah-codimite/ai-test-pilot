@@ -83,10 +83,23 @@
     <!-- Settings Tab -->
     <section id="tab-settings" class="tab-content">
       <div class="settings-group">
+        <label class="settings-label">AI Provider</label>
+        <select id="providerSelect" class="settings-input">
+          <option value="gemini">Google Gemini (Cloud)</option>
+          <option value="ollama">Ollama — Gemma (Local, Free)</option>
+        </select>
+      </div>
+      <div class="settings-group" id="apiKeyGroup">
         <label class="settings-label">Gemini API Key</label>
         <input type="password" id="apiKeyInput" class="settings-input" 
           placeholder="Enter your Gemini API key">
         <p class="hint">Get a key at <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com</a></p>
+      </div>
+      <div class="settings-group" id="ollamaUrlGroup" style="display:none">
+        <label class="settings-label">Ollama Server URL</label>
+        <input type="text" id="ollamaUrlInput" class="settings-input" 
+          placeholder="http://localhost:11434" value="http://localhost:11434">
+        <p class="hint">Default: http://localhost:11434 — Make sure Ollama is running (<code>ollama serve</code>)</p>
       </div>
       <div class="settings-group">
         <label class="settings-label">AI Model</label>

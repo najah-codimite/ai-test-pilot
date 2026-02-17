@@ -297,12 +297,44 @@ function extractPageContext() {
   }
 }
 
-// ===== Gemini AI Integration =====
-async function planAction(instruction, pageContext, settings) {
-  const apiKey = settings.apiKey;
-  const model = settings.model || 'gemini-2.0-flash';
+// ===== AI Integration =====
 
-  const systemPrompt = `You are an AI browser testing agent. Given a user's test instruction and the current page context (interactive elements, headings, visible text), you must determine the exact browser action to perform.
+// Compact page context for local models (fewer tokens = faster + more reliable)
+function trimContextForLocal(pageContext) {
+  const elements = (pageContext.elements || []).slice(0, 40).map(el => {
+    // Minimal representation: tag, selector, and key attributes
+    const parts = [el.tag || 'el'];
+    if (el.selector) parts.push(el.selector);
+    if (el.type) parts.push(`type=${el.type}`);
+    if (el.text) parts.push(`"${el.text.substring(0, 50)}"`);
+    if (el.placeholder) parts.push(`placeholder="${el.placeholder}"`);
+    if (el.name) parts.push(`name=${el.name}`);
+    return parts.join(' | ');
+  });
+  return {
+    url: pageContext.meta?.url || '',
+    title: pageContext.meta?.title || '',
+    headings: (pageContext.headings || []).map(h => h.text).join(', '),
+    elements,
+    bodyText: (pageContext.bodyText || '').substring(0, 300)
+  };
+}
+
+function getSystemPromptForProvider(provider) {
+  if (provider === 'ollama') {
+    // Simplified prompt that small models can follow reliably
+    return `You are a browser test agent. Given an instruction and page elements, return a JSON action.
+
+Return ONLY valid JSON with these fields:
+{"action": "click|type|select|navigate|wait|scroll|assert|hover", "selector": "CSS selector", "value": "text to type or URL", "description": "what this does", "fallbackSelectors": []}
+
+For navigate: set value to URL, selector to "".
+For type: selector is the input field, value is the text.
+For click: selector is what to click.
+Always return valid JSON. No explanation.`;
+  }
+
+  return `You are an AI browser testing agent. Given a user's test instruction and the current page context (interactive elements, headings, visible text), you must determine the exact browser action to perform.
 
 RESPOND WITH ONLY A JSON OBJECT (no markdown, no backticks, no explanation) in this format:
 {
@@ -323,8 +355,22 @@ RULES:
 - Use the most specific, stable selector available (data-testid > id > name > text-based).
 - If the instruction mentions text that matches an element's text content, use that element.
 - Confidence should reflect how certain you are about the selector match.`;
+}
 
-  const userPrompt = `INSTRUCTION: "${instruction}"
+async function planAction(instruction, pageContext, settings) {
+  const provider = settings.provider || 'gemini';
+  const systemPrompt = getSystemPromptForProvider(provider);
+
+  let userPrompt;
+  if (provider === 'ollama') {
+    const ctx = trimContextForLocal(pageContext);
+    userPrompt = `Instruction: "${instruction}"
+
+Page: ${ctx.url} - ${ctx.title}
+Elements:\n${ctx.elements.join('\n')}
+Text: ${ctx.bodyText}`;
+  } else {
+    userPrompt = `INSTRUCTION: "${instruction}"
 
 PAGE CONTEXT:
 URL: ${pageContext.meta.url}
@@ -340,30 +386,34 @@ ${pageContext.dialogs.length > 0 ? `ACTIVE DIALOGS/MODALS:\n${pageContext.dialog
 
 VISIBLE TEXT EXCERPT:
 ${pageContext.bodyText}`;
-
-  const response = await callGeminiAPI(systemPrompt, userPrompt, apiKey, model);
-  
-  // Parse the AI response
-  try {
-    // Clean up response - strip markdown code blocks if present
-    let cleaned = response.trim();
-    if (cleaned.startsWith('```')) {
-      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-    }
-    const command = JSON.parse(cleaned);
-    
-    // Validate required fields
-    if (!command.action) throw new Error('Missing action field');
-    
-    return command;
-  } catch (e) {
-    throw new Error(`AI returned invalid response: ${e.message}\nRaw: ${response.substring(0, 200)}`);
   }
+
+  // Retry logic for local models that may return incomplete responses
+  const maxAttempts = provider === 'ollama' ? 2 : 1;
+  let lastError;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const response = await callAI(systemPrompt, userPrompt, settings);
+    try {
+      let cleaned = response.trim();
+      if (cleaned.startsWith('```')) {
+        cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+      }
+      const command = JSON.parse(cleaned);
+      if (!command.action) throw new Error('Missing action field');
+      return command;
+    } catch (e) {
+      lastError = e;
+      if (attempt < maxAttempts) {
+        console.log(`AI attempt ${attempt} failed, retrying...`);
+      }
+    }
+  }
+
+  throw new Error(`AI returned invalid response: ${lastError.message}`);
 }
 
 async function verifyAction(verification, pageContext, settings) {
-  const apiKey = settings.apiKey;
-  const model = settings.model || 'gemini-2.0-flash';
 
   const systemPrompt = `You are verifying whether a browser action succeeded. Answer with ONLY a JSON object:
 {"verified": true/false, "reason": "brief explanation"}`;
@@ -376,7 +426,7 @@ Title: ${pageContext.meta.title}
 Headings: ${pageContext.headings.map(h => h.text).join(', ')}
 Visible text: ${pageContext.bodyText}`;
 
-  const response = await callGeminiAPI(systemPrompt, userPrompt, apiKey, model);
+  const response = await callAI(systemPrompt, userPrompt, settings);
   
   try {
     let cleaned = response.trim();
@@ -389,6 +439,68 @@ Visible text: ${pageContext.bodyText}`;
     // If we can't parse, assume it passed
     return true;
   }
+}
+
+// ===== AI Router =====
+async function callAI(systemPrompt, userPrompt, settings) {
+  const provider = settings.provider || 'gemini';
+  if (provider === 'ollama') {
+    const model = settings.model || 'gemma3:4b';
+    const ollamaUrl = settings.ollamaUrl || 'http://localhost:11434';
+    return callOllamaAPI(systemPrompt, userPrompt, model, ollamaUrl);
+  }
+  const apiKey = settings.apiKey;
+  const model = settings.model || 'gemini-2.0-flash';
+  return callGeminiAPI(systemPrompt, userPrompt, apiKey, model);
+}
+
+// ===== Ollama API Caller =====
+async function callOllamaAPI(systemPrompt, userPrompt, model, ollamaUrl) {
+  const url = `${ollamaUrl}/v1/chat/completions`;
+
+  const body = {
+    model: model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt }
+    ],
+    temperature: 0.2,
+    stream: false,
+    max_tokens: 512,
+    response_format: { type: 'json_object' }
+  };
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch (err) {
+    throw new Error(
+      `Cannot connect to Ollama at ${ollamaUrl}. Make sure Ollama is running (ollama serve).\nError: ${err.message}`
+    );
+  }
+
+  if (!response.ok) {
+    const errBody = await response.text();
+    if (response.status === 404) {
+      throw new Error(
+        `Model "${model}" not found. Pull it first:\n  ollama pull ${model}`
+      );
+    }
+    throw new Error(`Ollama API error (${response.status}): ${errBody.substring(0, 200)}`);
+  }
+
+  const data = await response.json();
+
+  const text = data.choices?.[0]?.message?.content;
+  if (!text) {
+    throw new Error('Ollama returned empty content. Try a different model or check the prompt.');
+  }
+
+  return text;
 }
 
 // ===== Gemini API Caller =====
@@ -758,9 +870,11 @@ function broadcastToPopup(message) {
 chrome.runtime.onInstalled.addListener(() => {
   console.log('AI Test Pilot installed');
   // Set default settings
-  chrome.storage.local.get(['model', 'speed', 'screenshotOnFail', 'selfHeal'], (data) => {
+  chrome.storage.local.get(['model', 'speed', 'screenshotOnFail', 'selfHeal', 'provider', 'ollamaUrl'], (data) => {
     const defaults = {
+      provider: data.provider || 'gemini',
       model: data.model || 'gemini-2.0-flash',
+      ollamaUrl: data.ollamaUrl || 'http://localhost:11434',
       speed: data.speed || '1000',
       screenshotOnFail: data.screenshotOnFail !== undefined ? data.screenshotOnFail : true,
       selfHeal: data.selfHeal !== undefined ? data.selfHeal : true
