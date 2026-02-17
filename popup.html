@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Test Pilot</title>
+  <link rel="stylesheet" href="styles/popup.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">
+        <img src="icons/icon48.png" alt="AI Test Pilot" width="24" height="24">
+        <h1>AI Test Pilot</h1>
+      </div>
+      <span class="version">v1.0</span>
+    </header>
+
+    <!-- Tab Navigation -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="upload">Upload</button>
+      <button class="tab" data-tab="execute">Execute</button>
+      <button class="tab" data-tab="results">Results</button>
+      <button class="tab" data-tab="settings">Settings</button>
+    </nav>
+
+    <!-- Upload Tab -->
+    <section id="tab-upload" class="tab-content active">
+      <div class="upload-zone" id="dropZone">
+        <div class="upload-icon">📁</div>
+        <p>Drag & drop test file here</p>
+        <p class="hint">CSV, JSON, or plain text</p>
+        <input type="file" id="fileInput" accept=".csv,.json,.txt" hidden>
+        <button class="btn btn-secondary" id="browseBtn">Browse Files</button>
+      </div>
+      <div class="divider">
+        <span>or write test steps</span>
+      </div>
+      <textarea id="manualSteps" class="manual-input" rows="6" 
+        placeholder="Enter test steps, one per line:&#10;1. Navigate to https://example.com&#10;2. Click the Login button&#10;3. Type 'admin' in the username field&#10;4. Type 'password123' in the password field&#10;5. Click Submit&#10;6. Verify the dashboard page loads"></textarea>
+      <div class="upload-actions">
+        <button class="btn btn-primary" id="loadTestsBtn">Load Test Cases</button>
+      </div>
+    </section>
+
+    <!-- Execute Tab -->
+    <section id="tab-execute" class="tab-content">
+      <div class="test-info" id="testInfo">
+        <p class="no-tests">No test cases loaded. Upload a file first.</p>
+      </div>
+      <div id="testCaseList" class="test-case-list"></div>
+      <div class="execution-controls">
+        <button class="btn btn-primary btn-run" id="runAllBtn" disabled>
+          ▶ Run All Tests
+        </button>
+        <button class="btn btn-danger" id="stopBtn" disabled>
+          ■ Stop
+        </button>
+      </div>
+      <div class="progress-container" id="progressContainer" hidden>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <p class="progress-text" id="progressText">0 / 0 steps completed</p>
+      </div>
+      <div id="executionLog" class="execution-log"></div>
+    </section>
+
+    <!-- Results Tab -->
+    <section id="tab-results" class="tab-content">
+      <div id="downloadBar" class="download-bar" hidden>
+        <span class="download-label">Download Report:</span>
+        <button class="btn btn-secondary btn-sm" id="downloadHTML" title="Download as HTML">📄 HTML</button>
+        <button class="btn btn-secondary btn-sm" id="downloadJSON" title="Download as JSON">📋 JSON</button>
+        <button class="btn btn-secondary btn-sm" id="downloadCSV" title="Download as CSV">📊 CSV</button>
+      </div>
+      <div id="resultsContainer" class="results-container">
+        <p class="no-results">No results yet. Run some tests first.</p>
+      </div>
+    </section>
+
+    <!-- Settings Tab -->
+    <section id="tab-settings" class="tab-content">
+      <div class="settings-group">
+        <label class="settings-label">Gemini API Key</label>
+        <input type="password" id="apiKeyInput" class="settings-input" 
+          placeholder="Enter your Gemini API key">
+        <p class="hint">Get a key at <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com</a></p>
+      </div>
+      <div class="settings-group">
+        <label class="settings-label">AI Model</label>
+        <select id="modelSelect" class="settings-input">
+          <option value="gemini-2.0-flash">Gemini 2.0 Flash (Recommended)</option>
+          <option value="gemini-2.0-flash-lite">Gemini 2.0 Flash Lite (Faster)</option>
+          <option value="gemini-2.5-pro-preview-05-06">Gemini 2.5 Pro (Most Capable)</option>
+        </select>
+      </div>
+      <div class="settings-group">
+        <label class="settings-label">Execution Speed</label>
+        <select id="speedSelect" class="settings-input">
+          <option value="500">Fast (500ms delay)</option>
+          <option value="1000" selected>Normal (1s delay)</option>
+          <option value="2000">Slow (2s delay)</option>
+        </select>
+      </div>
+      <div class="settings-group">
+        <label class="settings-label">
+          <input type="checkbox" id="screenshotToggle" checked>
+          Capture screenshots on failure
+        </label>
+      </div>
+      <div class="settings-group">
+        <label class="settings-label">
+          <input type="checkbox" id="selfHealToggle" checked>
+          Enable self-healing selectors
+        </label>
+      </div>
+      <button class="btn btn-primary" id="saveSettingsBtn">Save Settings</button>
+    </section>
+  </div>
+
+  <script src="lib/test_parser.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

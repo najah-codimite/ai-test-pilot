@@ -1,0 +1,26 @@
+step,instruction
+1,Navigate to the TaskFlow demo app
+2,Type 'admin' in the username field
+3,Type 'admin123' in the password field
+4,Click the Login button
+5,Verify the Dashboard page loads with welcome message
+6,Type 'Buy groceries' in the new task input field
+7,Select 'High' from the priority dropdown
+8,Click the Add button to create the task
+9,Verify 'Buy groceries' appears in the task list
+10,Type 'pull request' in the search tasks field
+11,Verify the task list filters to show 'Review pull request #42'
+12,Clear the search field
+13,Click the checkbox next to 'Deploy to staging' to mark it complete
+14,Click the Profile link in the navigation
+15,Type 'Administrator' in the Full Name field
+16,Type 'admin@newdomain.com' in the Email field
+17,Type 'Senior engineering manager' in the Bio field
+18,Click Save Changes
+19,Verify 'Profile updated successfully' message appears
+20,Click Dashboard in the navigation
+21,Click the delete button on the 'Update documentation' task
+22,Click Delete in the confirmation modal
+23,Verify the task count decreased
+24,Click Logout
+25,Verify the login page is displayed

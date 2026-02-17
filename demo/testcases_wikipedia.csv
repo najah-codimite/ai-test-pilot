@@ -1,0 +1,17 @@
+step,instruction
+1,Navigate to https://www.wikipedia.org
+2,Verify the Wikipedia logo is visible on the page
+3,Type 'Artificial Intelligence' in the search input field
+4,Click the search button
+5,Verify the page title contains 'Artificial intelligence'
+6,Verify the page contains a section about 'History'
+7,Click the 'History' link in the table of contents
+8,Scroll down on the page
+9,Click the 'English' link or navigate back to the main Wikipedia page
+10,Type 'OpenAI' in the search input field
+11,Click the search button
+12,Verify the page loads and contains 'OpenAI'
+13,Click the first link in the article body
+14,Verify a new article page loaded
+15,Click the Wikipedia logo to go back to the main page
+16,Verify the main Wikipedia page is displayed with the search bar
